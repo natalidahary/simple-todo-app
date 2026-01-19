@@ -17,8 +17,22 @@ public class TaskService : ITaskService
 
     public async Task<List<DbTask>> GetAllAsync()
     {
-        _logger.LogInformation("Getting all tasks");
-        return await _db.Tasks.ToListAsync();
+        _logger.LogInformation("Getting all tasks (excluding deleted)");
+        return await _db.Tasks.Where(t => !t.IsDeleted).ToListAsync();
+    }
+    public async Task<bool> DeleteAsync(Guid id)
+    {
+        _logger.LogInformation("Soft deleting task {Id}", id);
+        var task = await _db.Tasks.FindAsync(id);
+        if (task is null || task.IsDeleted)
+        {
+            _logger.LogWarning("Task {Id} not found or already deleted", id);
+            return false;
+        }
+        task.IsDeleted = true;
+        await _db.SaveChangesAsync();
+        _logger.LogInformation("Task {Id} soft deleted", id);
+        return true;
     }
 
     public async Task<DbTask> CreateAsync(DbTask task)
@@ -30,7 +44,7 @@ public class TaskService : ITaskService
         return task;
     }
 
-    public async Task<DbTask?> UpdateAsync(Guid id, string? title, bool? isCompleted)
+    public async Task<DbTask?> UpdateAsync(Guid id, string? title, bool? isCompleted, string? description = null)
     {
         _logger.LogInformation("Updating task {Id}. New Title: {Title}, New IsCompleted: {IsCompleted}", id, title, isCompleted);
         var task = await _db.Tasks.FindAsync(id);
@@ -45,10 +59,13 @@ public class TaskService : ITaskService
         {
             task.IsCompleted = isCompleted.Value;
         }
-        
         if (!string.IsNullOrWhiteSpace(title))
         {
             task.Title = title;
+        }
+        if (description != null)
+        {
+            task.Description = description;
         }
 
         await _db.SaveChangesAsync();
